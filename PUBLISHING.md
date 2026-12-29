@@ -32,27 +32,27 @@ Already set:
 - `extensionDependencies: ["leanprover.lean4"]`
 
 Final checks before first publish:
-- [ ] Bump `version` to `0.1.0` (or `0.0.1` if we prefer to reserve 0.1 for first stable).
+- [ ] Verify the version and test the exact VSIX; never rebuild silently during publication.
 - [ ] Decide whether to depend on `leanprover.lean4` hard (current behaviour) or soften to `extensionPack` recommendation.
 
 ## Dry run
 
 ```bash
 cd ~/meridian-vscode
-vsce package          # produces meridian-vscode-0.1.0.vsix
+vsce package --no-dependencies          # produces meridian-vscode-0.1.1.vsix
 ```
 
 Install the .vsix locally to verify end-to-end behaviour in a fresh VS Code window:
 
 ```bash
-code --install-extension meridian-vscode-0.1.0.vsix
+code --install-extension meridian-vscode-0.1.1.vsix
 ```
 
 Exercise:
 - Activation on a Lake project.
 - Dependency graph renders, imports wire, status colouring correct.
 - Mathlib Coverage (Whole Project) completes on a project with Meridian.
-- Output channel mirrors to `~/.meridian-vscode.log`.
+- Diagnostics remain in the local output channel.
 
 ## Publish
 

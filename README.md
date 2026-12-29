@@ -5,7 +5,7 @@
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue.svg)](./LICENSE)
 [![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.85-007ACC.svg?logo=visualstudiocode)](https://code.visualstudio.com/)
 
-Meridian draws an interactive map of how the declarations in the current file depend on the rest of the project and on Mathlib, coloured by proof status. It runs entirely on your machine, with no network call, no hosted API and no telemetry.
+Meridian draws an interactive map of how the declarations in the current file depend on the rest of the project and on Mathlib, coloured by proof status. It runs entirely on your machine, with packaged Graphviz and no hosted inference API or telemetry. Lake/Lean may fetch a missing toolchain or dependency as part of their own operation; use a prepared project for offline work.
 
 ---
 
@@ -23,15 +23,15 @@ Open any `.lean` file and a panel beside the editor renders its 2-hop dependency
 
 Click to focus a node and light up its incident edges; double-click to jump to the source. Click an edge for a pill showing from → to, usage count, and every line where the reference appears, tagged as **signature** (type-level, harder to refactor) or **body / proof** (value-level, easier).
 
-### Proof status
+### Source-level proof indicators
 
 Each declaration body is classified:
 
-- ✅ **complete**: no `sorry` anywhere
-- ⚠ **partial**: some proof work and at least one `sorry`
-- ⛔ **stub**: a `sorry` and nothing else
+- **No explicit sorry**: no lexical `sorry` detected
+- **Partial**: some proof work and at least one `sorry`
+- **Stub**: a `sorry` and nothing else
 
-Module-level status propagates to import edges. A dependency chain that bottoms out in an unfinished module is visible from the top of the file.
+These are lexical indicators, not Lean kernel verdicts. They do not rule out imported axioms, incomplete elaboration, macros, or other sources of unsoundness. Module-level status propagates to import edges. A dependency chain that bottoms out in an unfinished module is visible from the top of the file.
 
 ### Sorry inventory
 
@@ -71,7 +71,7 @@ Every Meridian `#` command and tactic has a palette entry: `#sorry_inventory`, `
 
 ## Getting started
 
-1. Install the extension.
+1. Install the verified VSIX from the GitHub release with `code --install-extension meridian-vscode-0.1.1.vsix`.
 2. Open a Lean 4 project in VS Code.
 3. Click the compass icon in the activity bar.
 4. Open any `.lean` file. The **Dependency Graph** panel opens beside the editor.
@@ -99,7 +99,7 @@ Every Meridian `#` command and tactic has a palette entry: `#sorry_inventory`, `
 | `meridian.autoRefreshOnSave` | `true` | Re-scan on Lean save. |
 | `meridian.heartbeats` | `400000` | Default for `meridian_search`. |
 | `meridian.depGraphOnStartup` | `true` | Auto-open the Dependency Graph panel. |
-| `meridian.coverageOnStartup` | `true` | Run project coverage at activation. |
+| `meridian.coverageOnStartup` | `false` | Run project coverage at activation. |
 | `meridian.coverageIgnorePrefixes` | `["Meridian.Core", "Meridian.Search", "Meridian.Analysis"]` | Skip these namespaces when running project coverage. |
 
 ---
@@ -107,13 +107,13 @@ Every Meridian `#` command and tactic has a palette entry: `#sorry_inventory`, `
 ## Diagnostics
 
 - `Meridian: Show Output Channel` opens the extension's log (lake root, root import, Meridian dependency detection, every scratch source and its Lean output).
-- The same log mirrors to `~/.meridian-vscode.log` so it's inspectable without opening VS Code.
+- Diagnostics stay in the VS Code output channel; the extension no longer writes a global plaintext log.
 
 ---
 
 ## Design
 
-Meridian never calls the network. The dependency graph scanner reads source files directly. Coverage and inventory commands shell out to `lake env lean` on a temporary scratch buffer inside your project, and the output stays on your machine. It gathers no analytics, calls no remote API and asks for no account.
+The graph renderer uses packaged Graphviz WebAssembly, without a CDN or remote fonts. Meridian does not run Lake in untrusted workspaces; project-wide coverage is opt-in at startup. The dependency graph scanner reads source files directly. Coverage and inventory commands shell out to `lake env lean` on a temporary scratch buffer inside your project, and the output stays on your machine. It gathers no analytics, calls no hosted API and asks for no account. Scope: the graph and inventory are source-navigation aids; formal verification remains with Lean. See [Tarskian](https://github.com/alejandro-soto-franco/tarskian) for the independent numerical execution-contract layer of the scientific stack.
 
 ---
 

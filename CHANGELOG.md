@@ -2,6 +2,13 @@
 
 All notable changes to the Meridian VS Code extension.
 
+## [0.1.1] — 2026-12-29
+- Package the Graphviz renderer locally and remove remote fonts.
+- Restrict webview resources; escape embedded data and filter rendered SVG.
+- Improve the lexical sorry inventory for nested comments, strings and quoted identifiers. Indicators are not kernel verdicts.
+- Require trusted workspaces for Lake execution, disable startup coverage by default, and reject cancelled/failed coverage results.
+- Keep diagnostics in the editor output channel.
+
 ## [0.1.0] — 2026-04-15
 
 Initial release.

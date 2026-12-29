@@ -15,29 +15,13 @@ import { listProjectSorries, runProjectCoverage, friendlyRaw } from "./coverage"
 
 const dash = new DashboardState();
 let output: vscode.OutputChannel;
-// File mirror of the Meridian output channel. Same content as the channel
-// but persisted at a stable path so external agents (and the user's grep)
-// can read it without needing VS Code open.
-const LOG_FILE = require("path").join(require("os").homedir(), ".meridian-vscode.log");
-
-function log(line: string) {
-  output.appendLine(line);
-  try { require("fs").appendFileSync(LOG_FILE, line + "\n"); } catch {}
-}
+// Keep diagnostics in the local VS Code output channel, not a global plaintext file.
+function log(line: string) { output.appendLine(line); }
 
 export function activate(context: vscode.ExtensionContext) {
   output = vscode.window.createOutputChannel("Meridian");
   context.subscriptions.push(output);
-  // Mirror every appendLine to the log file so `output.appendLine(...)` calls
-  // scattered elsewhere in the extension also land in the mirror.
-  const origAppend = output.appendLine.bind(output);
-  (output as any).appendLine = (s: string) => {
-    origAppend(s);
-    try { require("fs").appendFileSync(LOG_FILE, s + "\n"); } catch {}
-  };
-  try { require("fs").writeFileSync(LOG_FILE, ""); } catch {}
   log(`Meridian extension activated at ${new Date().toISOString()}`);
-  log(`log file mirror: ${LOG_FILE}`);
   const { lakeRoot, rootImport } = resolveProject();
   if (lakeRoot) {
     log(`lake root: ${lakeRoot}`);
@@ -187,6 +171,8 @@ async function runReport(context: vscode.ExtensionContext, title: string, comman
       `Meridian: ${command} failed (exit ${result.code}). See "Meridian" output channel.`,
       "Open Output",
     ).then((c) => { if (c) output.show(); });
+    show(context, title, renderRaw(title + " (failed)", result.stderr || result.stdout));
+    return;
   }
 
   const friendlyStderr = command === "#mathlib_coverage" ? friendlyRaw(result.stderr) : result.stderr;
@@ -268,7 +254,15 @@ async function runProjectCoverageCmd() {
         return;
       }
       progress.report({ message: `running coverage on ${decls.length} decls (first run builds Mathlib DiscrTree, can take minutes)` });
-      const blocks = await runProjectCoverage(lakeRoot, rootImport, decls, token, (m) => output.appendLine(m));
+      let blocks;
+      try {
+        blocks = await runProjectCoverage(lakeRoot, rootImport, decls, token, (m) => output.appendLine(m));
+      } catch (e) {
+        output.appendLine(String(e));
+        if (!token.isCancellationRequested) vscode.window.showErrorMessage("Meridian: coverage failed; previous results retained.");
+        return;
+      }
+      if (token.isCancellationRequested) return;
       output.appendLine(`coverage parsed: ${blocks.length} blocks`);
       ingestCoverageBlocks(dash, blocks);
       vscode.window.showInformationMessage(`Meridian: coverage populated for ${blocks.length} declarations.`);

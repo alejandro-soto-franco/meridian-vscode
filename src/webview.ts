@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { offlineHtml, scriptJson, GRAPHVIZ_TOKEN, SVG_INSERT } from "./offline";
 import { extractDot, parseSorryInventory, parseGapReport, stripLeanNoise } from "./parser";
 
 let panel: vscode.WebviewPanel | undefined;
@@ -9,7 +10,7 @@ export function show(context: vscode.ExtensionContext, title: string, html: stri
       "meridian.results",
       "Meridian",
       vscode.ViewColumn.Beside,
-      { enableScripts: true, retainContextWhenHidden: true },
+      { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, "out", "vendor")] },
     );
     panel.onDidDispose(() => { panel = undefined; });
     panel.webview.onDidReceiveMessage(async (msg) => {
@@ -26,7 +27,7 @@ export function show(context: vscode.ExtensionContext, title: string, html: stri
     });
   }
   panel.title = `Meridian: ${title}`;
-  panel.webview.html = html;
+  panel.webview.html = offlineHtml(panel.webview, context.extensionUri, html);
   panel.reveal(vscode.ViewColumn.Beside, true);
 }
 
@@ -86,9 +87,10 @@ const SORT_SCRIPT = `
       });
     });
   }
-  function openFile(file, line) {
-    vscode.postMessage({ type: 'openFile', file, line });
-  }
+  document.addEventListener('click', e => {
+    const link = e.target.closest('a[data-file]');
+    if (link) vscode.postMessage({type: 'openFile', file: link.dataset.file, line: Number(link.dataset.line) || undefined});
+  });
 </script>
 `;
 
@@ -106,10 +108,11 @@ export function renderDepGraph(stderr: string, stdout: string): string {
        <h3>DOT source</h3>
        <pre>${escapeHtml(dot)}</pre>
        <script type="module">
-         import { Graphviz } from "https://cdn.jsdelivr.net/npm/@hpcc-js/wasm@2.20.0/dist/graphviz.js";
+         import { Graphviz } from "${GRAPHVIZ_TOKEN}";
+         ${SVG_INSERT}
          const graphviz = await Graphviz.load();
-         const svg = graphviz.dot(${JSON.stringify(dot)});
-         document.getElementById('graph').innerHTML = svg;
+         const svg = graphviz.dot(${scriptJson(dot)});
+         insertGraphSvg(document.getElementById('graph'), svg);
        </script>`
     : `<div class="empty">No DOT graph found in output.</div>
        <pre>${escapeHtml(stripLeanNoise(stderr || stdout))}</pre>`;
@@ -133,7 +136,7 @@ export function renderSorryInventory(stderr: string, stdout: string): string {
     </tr></thead><tbody>
       ${rows.map((r) => `<tr>
         <td><code>${escapeHtml(r.name)}</code></td>
-        <td>${r.file ? `<a onclick="openFile('${escapeJs(r.file)}', ${r.line ?? "null"})">${escapeHtml(r.file)}</a>` : ""}</td>
+        <td>${r.file ? `<a data-file="${escapeHtml(r.file)}" data-line="${Number.isSafeInteger(r.line) ? r.line : ""}">${escapeHtml(r.file)}</a>` : ""}</td>
         <td>${r.line ?? ""}</td>
         <td>${escapeHtml(r.category ?? "")}</td>
         <td><code>${escapeHtml(r.type ?? "")}</code></td>
@@ -174,7 +177,4 @@ export function renderGapReport(stderr: string, stdout: string): string {
 
 function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!));
-}
-function escapeJs(s: string): string {
-  return s.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
 }

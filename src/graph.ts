@@ -1,7 +1,7 @@
 import * as fs from "fs";
 import * as path from "path";
 import { listProjectModules } from "./coverage";
-import { scanLinesForDecls } from "./scanner";
+import { scanLinesForDecls, codeLines, containsSorry } from "./scanner";
 
 // Qualified Lean identifiers: at least one dot, starts with alpha/underscore.
 // Ignores numerics and anything too short.
@@ -60,14 +60,8 @@ export interface DeclIndexEntry {
 // no other tactics. partial = has a sorry but also other non-trivial content.
 // complete = no sorry found at all.
 export function classifyBody(body: string): DeclStatus {
-  // Strip -- line comments and /- ... -/ block comments.
-  let cleaned = body.replace(/\/-[\s\S]*?-\//g, " ");
-  cleaned = cleaned.split(/\r?\n/).map((l) => {
-    const i = l.indexOf("--");
-    return i === -1 ? l : l.slice(0, i);
-  }).join("\n");
-
-  const hasSorry = /\bsorry\b/.test(cleaned);
+  const cleaned = codeLines(body.split(/\r?\n/)).join("\n");
+  const hasSorry = containsSorry(cleaned);
   if (!hasSorry) return "complete";
 
   // Extract the proof/value part: everything after the first ` := ` or ` by `.
@@ -151,35 +145,9 @@ export function indexProjectDecls(lakeRoot: string, rootImport: string): Map<str
 // level; anything at or after is proof/value level. Best-effort: uses
 // comment-stripping but no paren-balance heuristics.
 export function proofStartLine(body: string): number | undefined {
-  const lines = body.split(/\r?\n/);
-  let inBlock = false;
+  const lines = codeLines(body.split(/\r?\n/));
   for (let i = 0; i < lines.length; i++) {
-    let line = lines[i]!;
-    // Block comments first.
-    if (inBlock) {
-      const end = line.indexOf("-/");
-      if (end === -1) continue;
-      line = line.slice(end + 2);
-      inBlock = false;
-    }
-    // Strip block + line comments.
-    const parts: string[] = [];
-    let j = 0;
-    while (j < line.length) {
-      const start = line.indexOf("/-", j);
-      const cmt = line.indexOf("--", j);
-      if (cmt !== -1 && (start === -1 || cmt < start)) { parts.push(line.slice(j, cmt)); j = line.length; }
-      else if (start !== -1) {
-        parts.push(line.slice(j, start));
-        const close = line.indexOf("-/", start + 2);
-        if (close === -1) { inBlock = true; j = line.length; }
-        else { j = close + 2; }
-      } else {
-        parts.push(line.slice(j));
-        j = line.length;
-      }
-    }
-    const cleaned = parts.join("");
+    const cleaned = lines[i]!;
     // Match `:=` with either a leading space (so we don't catch `name :=` inside
     // let-bindings) or at start of line.
     if (/(^|\s):=(\s|$)/.test(cleaned)) return i;

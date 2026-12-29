@@ -71,6 +71,8 @@ export async function runScratch(
   leanSource: string,
   opts: { timeoutMs?: number; token?: vscode.CancellationToken } = {},
 ): Promise<RunResult> {
+  if (!vscode.workspace.isTrusted) return { ok: false, stdout: "", stderr: "Meridian requires a trusted workspace before launching Lake.", code: null };
+  if (opts.token?.isCancellationRequested) return { ok: false, stdout: "", stderr: "Cancelled before launch.", code: null };
   const timeoutMs = opts.timeoutMs ?? 600_000;
   const lake = vscode.workspace.getConfiguration("meridian").get<string>("lakeExecutable", "lake");
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "meridian-"));
@@ -84,10 +86,16 @@ export async function runScratch(
     });
     let stdout = "", stderr = "";
     const cleanup = () => { try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {} };
-    const timer = setTimeout(() => { try { child.kill("SIGKILL"); } catch {} }, timeoutMs);
-    const cancelSub = opts.token?.onCancellationRequested(() => {
+    let interrupted: string | undefined;
+    const interrupt = (reason: string) => {
+      interrupted ??= reason;
       try { child.kill("SIGKILL"); } catch {}
+    };
+    const timer = setTimeout(() => interrupt("Timed out."), timeoutMs);
+    const cancelSub = opts.token?.onCancellationRequested(() => {
+      interrupt("Cancelled.");
     });
+    if (opts.token?.isCancellationRequested) interrupt("Cancelled.");
     child.stdout.on("data", (b) => (stdout += b.toString()));
     child.stderr.on("data", (b) => (stderr += b.toString()));
     child.on("error", (e) => {
@@ -96,7 +104,7 @@ export async function runScratch(
     });
     child.on("close", (code) => {
       clearTimeout(timer); cancelSub?.dispose(); cleanup();
-      resolve({ ok: code === 0, stdout, stderr, code });
+      resolve({ ok: code === 0 && !interrupted, stdout, stderr: interrupted ? stderr + "\n" + interrupted : stderr, code });
     });
   });
 }

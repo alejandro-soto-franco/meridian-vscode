@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { offlineHtml, scriptJson, GRAPHVIZ_TOKEN, SVG_INSERT } from "./offline";
 import { buildGraphForFile, graphToDot, edgeIdMap, nodeIdMap } from "./graph";
 
 // Standalone editor panel rendering the dependency graph for the most recently
@@ -25,9 +26,9 @@ export class GapsPanel {
       GapsPanel.viewType,
       "Dependency Graph",
       { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true },
-      { enableScripts: true, retainContextWhenHidden: true },
+      { enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, "out", "vendor")] },
     );
-    GapsPanel.instance = new GapsPanel(panel, resolveProject);
+    GapsPanel.instance = new GapsPanel(panel, resolveProject, context.extensionUri);
     return GapsPanel.instance;
   }
 
@@ -36,6 +37,7 @@ export class GapsPanel {
   private constructor(
     panel: vscode.WebviewPanel,
     private resolveProject: () => { lakeRoot?: string; rootImport: string },
+    private extensionUri: vscode.Uri,
   ) {
     this.panel = panel;
     panel.webview.onDidReceiveMessage(async (m) => {
@@ -96,7 +98,7 @@ export class GapsPanel {
       adjacency[e.to]?.edges.push(edgeId);
     }
     this.panel.title = `Dependency Graph: ${filePath.split("/").pop()}`;
-    this.panel.webview.html = this.render(dot, nodeMeta, adjacency, nodeIds, edgeIds, paletteMode);
+    this.panel.webview.html = offlineHtml(this.panel.webview, this.extensionUri, this.render(dot, nodeMeta, adjacency, nodeIds, edgeIds, paletteMode));
   }
 
   private dispose(): void {
@@ -107,8 +109,8 @@ export class GapsPanel {
 
   private shell(message: string): string {
     return `<!doctype html><html><head><meta charset="utf-8">
-      <link rel="stylesheet" href="https://fonts.cdnfonts.com/css/latin-modern-sans">
-      <link rel="stylesheet" href="https://fonts.cdnfonts.com/css/latin-modern-mono">
+
+
       <style>
         :root { color-scheme: light dark; }
         body { margin: 0; padding: 2rem; display: flex; align-items: center; justify-content: center;
@@ -128,13 +130,13 @@ export class GapsPanel {
     edgeIds: Record<string, { from: string; to: string; count: number; uses: Array<{ line: number; kind: string }> }>,
     palette: "default" | "cvd-safe",
   ): string {
-    const dotJson = JSON.stringify(dot);
-    const metaJson = JSON.stringify(nodeMeta);
-    const adjJson = JSON.stringify(adjacency);
-    const nodeIdsJson = JSON.stringify(nodeIds);
-    const edgeIdsJson = JSON.stringify(edgeIds);
+    const dotJson = scriptJson(dot);
+    const metaJson = scriptJson(nodeMeta);
+    const adjJson = scriptJson(adjacency);
+    const nodeIdsJson = scriptJson(nodeIds);
+    const edgeIdsJson = scriptJson(edgeIds);
     return `<!doctype html><html><head><meta charset="utf-8">
-    <link rel="stylesheet" href="https://fonts.cdnfonts.com/css/cmu-sans-serif">
+
     <style>
       :root {
         color-scheme: light dark;
@@ -289,7 +291,7 @@ export class GapsPanel {
       <div id="legend">
         <span><i class="mathlibImport"></i>Mathlib import</span>
         <span><i class="import"></i>import</span>
-        <span><i class="complete ${palette === "cvd-safe" ? "cvd" : "default"}"></i>complete</span>
+        <span><i class="complete ${palette === "cvd-safe" ? "cvd" : "default"}"></i>no explicit sorry</span>
         <span><i class="partial ${palette === "cvd-safe" ? "cvd" : "default"}"></i>partial</span>
         <span><i class="stub ${palette === "cvd-safe" ? "cvd" : "default"}"></i>stub</span>
         <span><i class="mathlib"></i>Mathlib</span>
@@ -427,10 +429,11 @@ export class GapsPanel {
 
         // ---------------- render ----------------
         try {
-          const { Graphviz } = await import("https://cdn.jsdelivr.net/npm/@hpcc-js/wasm@2.20.0/dist/graphviz.js");
+          const { Graphviz } = await import("${GRAPHVIZ_TOKEN}");
+          ${SVG_INSERT}
           const gv = await Graphviz.load();
           const svg = gv.dot(${dotJson});
-          stage.innerHTML = svg;
+          insertGraphSvg(stage, svg);
 
           // Look up SVG elements by the explicit id= attributes we embedded
           // in DOT. Much more reliable than parsing title text.
@@ -537,7 +540,7 @@ export class GapsPanel {
             });
           }
         } catch (e) {
-          stage.innerHTML = '<div style="padding:1rem;color:var(--muted)">Graphviz failed to load: ' + e + '</div>';
+          stage.textContent = "Graphviz failed to load: " + String(e);
         }
       </script>
     </body></html>`;

@@ -7,3 +7,5 @@ src/**
 node_modules/
 .gitignore
 .github/
+tests/**
+scripts/**

@@ -83,6 +83,7 @@ export async function runProjectCoverage(
     log(`--- stdout ---\n${res.stdout}`);
     log(`--- stderr ---\n${res.stderr}`);
   }
+  if (!res.ok) throw new Error("Coverage did not finish successfully; see the Meridian output channel.");
   return parseCoverageBatch(res.stderr + "\n" + res.stdout);
 }
 
