@@ -1,13 +1,13 @@
 # Meridian for VS Code
 
-**Live dependency graph, sorry inventory and Mathlib coverage view for any Lean 4 project.**
+![VS Code · Lean 4](https://img.shields.io/badge/VS%20Code-Lean%204-365987?style=flat-square)
+
+Open a Lean file to see which declarations it uses and where proofs remain incomplete. Select a node to inspect its dependencies. The extension includes Graphviz and runs locally. For offline use, install the Lean toolchain and fetch the Lake dependencies in advance.
+
+[Getting started](#getting-started) · [Features](#features)
 
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache%202.0-blue.svg)](./LICENSE)
 [![VS Code](https://img.shields.io/badge/VS%20Code-%5E1.85-007ACC.svg?logo=visualstudiocode)](https://code.visualstudio.com/)
-
-Meridian draws an interactive map of how the declarations in the current file depend on the rest of the project and on Mathlib, coloured by proof status. It runs entirely on your machine, with packaged Graphviz and no hosted inference API or telemetry. Lake/Lean may fetch a missing toolchain or dependency as part of their own operation; use a prepared project for offline work.
-
----
 
 ## Features
 
